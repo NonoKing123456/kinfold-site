@@ -76,9 +76,9 @@ async function shots(browser) {
   // Design system: colour + type
   await open(page, "/styleguide/")
   await hidePill(page)
-  await scrollTo(page, "#colour", 40, 500)
+  await scrollTo(page, "#colour", 110, 500)
   await save("02-design-system.png")
-  await scrollTo(page, "#typography", 40, 500)
+  await scrollTo(page, "#typography", 110, 500)
   await save("04-typography.png")
 
   // Inner pages for the "multi-page" collage
@@ -328,9 +328,9 @@ async function video(browser) {
   await click(page.locator("footer a", { hasText: "Design system" }), 200)
   await page.waitForLoadState("networkidle")
   await sleep(1200)
-  await glide("#colour", 30, 1400)
+  await glide("#colour", 100, 1400)
   await sleep(1400)
-  await glide("#typography", 30, 1300)
+  await glide("#typography", 100, 1300)
   await sleep(1400)
 
   await cdp.send("Page.stopScreencast")
