@@ -239,7 +239,7 @@ export default function StyleguidePage() {
 
 function Block({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return (
-    <section>
+    <section id={title.toLowerCase().split(" ")[0]} className="scroll-mt-24">
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-b pb-4">
         <h2 className="font-display text-3xl font-semibold tracking-tight">{title}</h2>
         <p className="text-muted-foreground text-sm">{note}</p>

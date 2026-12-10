@@ -9,8 +9,8 @@ import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import path from "node:path"
 
-const BASE = (process.env.BASE_URL || "https://nonoking123456.github.io/wordloom-ai").replace(/\/$/, "")
-const OUT = path.resolve(process.env.OUT_DIR || "../../portfolio-assets/wordloom")
+const BASE = (process.env.BASE_URL || "https://nonoking123456.github.io/kinfold-site").replace(/\/$/, "")
+const OUT = path.resolve(process.env.OUT_DIR || "../../portfolio-assets/kinfold")
 const CHANNEL = process.env.CHROME_CHANNEL || "chrome"
 const mode = process.argv[2] || "all"
 
@@ -42,93 +42,80 @@ async function scrollTo(page, selector, offset = 0, ms = 1100) {
   await sleep(ms)
 }
 
-const waitForCopy = (page) => page.getByRole("button", { name: "Regenerate" }).waitFor({ timeout: 20000 })
+/** Marks every reveal block as visible (for shots that jump straight to a section). */
+const revealAll = (page) => page.evaluate(() => document.querySelectorAll("[data-reveal]").forEach((e) => (e.dataset.reveal = "in")))
+const hidePill = (page, hide = true) =>
+  page.evaluate((h) => document.querySelectorAll("[data-dev-overlay]").forEach((e) => (e.style.visibility = h ? "hidden" : "")), hide)
+
+async function open(page, route) {
+  await page.goto(`${BASE}${route}`)
+  await page.waitForLoadState("networkidle")
+  await revealAll(page)
+  await sleep(900)
+}
 
 // ---------------------------------------------------------------- screenshots
 async function shots(browser) {
   const desk = { width: 1440, height: 1080, scale: 2048 / 1440 }
-  const save = (page, name) => page.screenshot({ path: path.join(OUT, name) })
-
   const ctx = await newContext(browser, desk)
   const page = await ctx.newPage()
-  await page.goto(`${BASE}/`)
-  await page.waitForLoadState("networkidle")
-  await sleep(1500)
-  await save(page, "01-hero.png")
+  const save = (name) => page.screenshot({ path: path.join(OUT, name) })
 
-  // AI demo with a finished generation
-  await scrollTo(page, "#demo-widget", 150, 400)
-  await waitForCopy(page)
-  await page.getByRole("button", { name: "Face serum" }).click()
-  await waitForCopy(page)
-  await scrollTo(page, "#demo-widget", 150, 600)
-  await page.locator("#demo-widget").screenshot({ path: path.join(OUT, "_widget.png") })
+  await open(page, "/")
+  await hidePill(page)
+  await save("01-home.png")
+  await page.screenshot({ path: path.join(OUT, "_home.png"), clip: { x: 0, y: 0, width: 1440, height: 900 } })
+
+  // Grid overlay on the home page (press G), with the breakpoint pill
+  await hidePill(page, false)
+  await page.keyboard.press("g")
+  await sleep(400)
+  await save("03-grid-overlay.png")
+  await page.keyboard.press("g")
+
+  // Design system: colour + type
+  await open(page, "/styleguide/")
+  await hidePill(page)
+  await scrollTo(page, "#colour", 40, 500)
+  await save("02-design-system.png")
+  await scrollTo(page, "#typography", 40, 500)
+  await save("04-typography.png")
+
+  // Inner pages for the "multi-page" collage
+  const thumbs = []
+  for (const r of ["/features/", "/pricing/", "/about/", "/blog/"]) {
+    await open(page, r)
+    await hidePill(page)
+    const f = path.join(OUT, `_page-${thumbs.length}.png`)
+    await page.screenshot({ path: f, clip: { x: 0, y: 0, width: 1440, height: 1000 } })
+    thumbs.push(f)
+  }
   await ctx.close()
+  await compose(browser, "05-pages.png", pagesHtml(thumbs.map(toDataUrl)))
 
-  // Demo close-up: crop a 4:3 area around the widget, rendered at 2048x1536
-  const crop = { width: 1320, height: 990 }
-  const cctx = await newContext(browser, { width: 1440, height: 1200, scale: 2048 / crop.width })
-  const cpage = await cctx.newPage()
-  await cpage.goto(`${BASE}/`)
-  await cpage.waitForLoadState("networkidle")
-  await scrollTo(cpage, "#demo-widget", 200, 400)
-  await waitForCopy(cpage)
-  await cpage.getByRole("button", { name: "Face serum" }).click()
-  await waitForCopy(cpage)
-  await scrollTo(cpage, "#demo-widget", 200, 600)
-  const box = await cpage.locator("#demo-widget").boundingBox()
-  await cpage.screenshot({
-    path: path.join(OUT, "02-ai-demo.png"),
-    clip: { x: (1440 - crop.width) / 2, y: box.y - 40, ...crop },
-  })
-  await cctx.close()
-
-  const ctx2 = await newContext(browser, desk)
-  const page2 = await ctx2.newPage()
-  await page2.goto(`${BASE}/`)
-  await page2.waitForLoadState("networkidle")
-  await shotsRest(page2, save)
-  await ctx2.close()
-
-  // Mobile: three phone screens composed onto one 4:3 canvas
+  // Mobile: three screens on one canvas
   const m = await newContext(browser, { width: 390, height: 844, scale: 3, mobile: true })
   const p = await m.newPage()
-  await p.goto(`${BASE}/`)
-  await p.waitForLoadState("networkidle")
-  await sleep(1500)
   const phones = []
-  const phoneShot = async (i) => {
-    const f = path.join(OUT, `_phone-${i}.png`)
+  const phoneShot = async () => {
+    const f = path.join(OUT, `_phone-${phones.length}.png`)
     await p.screenshot({ path: f })
     phones.push(f)
   }
-  await phoneShot(0)
-  await scrollTo(p, "#demo-widget", 80, 300)
-  await waitForCopy(p)
-  await scrollTo(p, "#demo-widget form + div", 70, 500)
-  await phoneShot(1)
-  await scrollTo(p, "#pricing", -200)
-  await scrollTo(p, "#pricing .lg\\:-my-3", 90, 900)
-  await phoneShot(2)
+  await open(p, "/")
+  await phoneShot()
+  await open(p, "/pricing/")
+  await scrollTo(p, "[role=radiogroup]", 90, 500)
+  await phoneShot()
+  await open(p, "/")
+  await p.getByRole("button", { name: /menu/i }).click()
+  await sleep(900)
+  await phoneShot()
   await m.close()
   await compose(browser, "06-mobile.png", mobileHtml(phones.map(toDataUrl)))
 
-  // Cover: the AI widget + hero on a phone, on a branded background
-  const widget = path.join(OUT, "_widget.png")
-  await compose(browser, "00-cover.png", coverHtml(toDataUrl(widget), toDataUrl(phones[0])))
-  ;[...phones, widget].forEach((f) => rmSync(f))
-}
-
-async function shotsRest(page, save) {
-  await scrollTo(page, "section.bg-ink", 0)
-  await save(page, "03-before-after.png")
-
-  await scrollTo(page, "#features", -10)
-  await scrollTo(page, "#features", 40)
-  await save(page, "04-features.png")
-
-  await scrollTo(page, "#pricing", 10)
-  await save(page, "05-pricing.png")
+  await compose(browser, "00-cover.png", coverHtml(toDataUrl(path.join(OUT, "_home.png")), toDataUrl(phones[0])))
+  ;[...phones, ...thumbs, path.join(OUT, "_home.png")].forEach((f) => rmSync(f))
 }
 
 async function compose(browser, name, html) {
@@ -142,49 +129,66 @@ async function compose(browser, name, html) {
 
 const baseCss = `
   *{box-sizing:border-box;margin:0}
-  body{width:1024px;height:768px;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#fff;
-    background:radial-gradient(900px 520px at 80% -10%,#f97316 0%,transparent 60%),
-               radial-gradient(700px 500px at -10% 110%,#be123c 0%,transparent 55%),#1c1410}
-  .phone{border-radius:38px;padding:9px;background:#0b0b0b;box-shadow:0 30px 60px -20px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.12)}
+  body{width:1024px;height:768px;overflow:hidden;font-family:"Segoe UI",system-ui,sans-serif;color:#0e2a20;background:#f6f3e8;position:relative}
+  .blob{position:absolute;border-radius:50%}
+  .phone{border-radius:38px;padding:8px;background:#0e2a20;box-shadow:0 30px 60px -24px rgba(14,42,32,.55)}
   .phone img{display:block;border-radius:30px}
-  .browser{border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 40px 80px -24px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.15)}
-  .bar{height:28px;background:#f1ede8;display:flex;align-items:center;gap:6px;padding:0 12px}
-  .bar i{width:10px;height:10px;border-radius:50%}
-  .bar i:nth-child(1){background:#ff5f57}.bar i:nth-child(2){background:#febc2e}.bar i:nth-child(3){background:#28c840}
+  .browser{border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 30px 70px -28px rgba(14,42,32,.55),0 0 0 1px rgba(14,42,32,.1)}
+  .bar{height:24px;background:#ebe7da;display:flex;align-items:center;gap:6px;padding:0 11px}
+  .bar i{width:9px;height:9px;border-radius:50%;background:#cfc9b8}
   .browser img{display:block;width:100%}
 `
+const browserFrame = (src, cls = "") => `<div class="browser ${cls}"><div class="bar"><i></i><i></i><i></i></div><img src="${src}"></div>`
 
-function mobileHtml(imgs) {
+function coverHtml(home, phone) {
   return `<!doctype html><html><head><style>${baseCss}
-    .wrap{display:flex;gap:34px;justify-content:center;align-items:center;height:100%;padding-top:40px}
-    .phone img{width:236px}
-    .phone:nth-child(2){transform:translateY(-26px)}
-    h2{position:absolute;top:34px;width:100%;text-align:center;font-size:22px;font-weight:600;letter-spacing:-.01em}
-    p{position:absolute;top:66px;width:100%;text-align:center;font-size:14px;opacity:.75}
+    body{background:#0e2a20;color:#fff}
+    .t{position:absolute;left:52px;top:50px}
+    .t small{display:inline-block;font-size:13px;font-weight:600;color:#0e2a20;background:#c8f060;padding:5px 12px;border-radius:999px}
+    .t h1{margin-top:16px;font-size:46px;line-height:1.02;font-weight:700;letter-spacing:-.03em}
+    .t h1 span{color:#c8f060}
+    .t p{margin-top:12px;font-size:16px;opacity:.72}
+    .sw{position:absolute;left:52px;top:268px;display:flex;gap:8px}
+    .sw i{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
+    .site{position:absolute;left:52px;top:330px;width:720px}
+    .phone{position:absolute;right:48px;top:150px}
+    .phone img{width:200px}
+    .tags{position:absolute;right:48px;top:52px;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+    .tags span{font-size:12.5px;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22)}
   </style></head><body>
-    <h2>Mobile-first and conversion-ready</h2><p>Hero, live AI demo and pricing — with a sticky call-to-action</p>
-    <div class="wrap">${imgs.map((src) => `<div class="phone"><img src="${src}"></div>`).join("")}</div>
+    <div class="t"><small>Figma / XD / PSD &rarr; Code</small><h1>Pixel-perfect<br><span>Next.js</span> website</h1><p>Responsive · multi-page · built from a design system</p></div>
+    <div class="sw"><i style="background:#0f4a36"></i><i style="background:#c8f060"></i><i style="background:#f4b896"></i><i style="background:#b9dcf2"></i><i style="background:#d6c2f0"></i><i style="background:#f6f3e8"></i></div>
+    <div class="tags"><span>React</span><span>Next.js</span><span>Tailwind CSS</span><span>TypeScript</span></div>
+    <div class="site">${browserFrame(home)}</div>
+    <div class="phone"><img src="${phone}"></div>
   </body></html>`
 }
 
-function coverHtml(widget, phone) {
+function pagesHtml(imgs) {
   return `<!doctype html><html><head><style>${baseCss}
-    .title{position:absolute;left:56px;top:52px}
-    .title h1{font-size:42px;font-weight:700;letter-spacing:-.02em}
-    .title h1 em{font-family:Georgia,serif;font-weight:400;color:#fdba74}
-    .title p{margin-top:8px;font-size:17px;opacity:.8}
-    .chips{position:absolute;left:56px;top:196px;display:flex;gap:8px}
-    .chips span{font-size:12.5px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18)}
-    .widget{position:absolute;left:56px;top:262px;width:700px;border-radius:14px;overflow:hidden;
-      box-shadow:0 40px 80px -24px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.15)}
-    .widget img{display:block;width:100%}
-    .phone{position:absolute;right:44px;top:150px}
-    .phone img{width:212px}
+    h2{position:absolute;top:30px;width:100%;text-align:center;font-size:24px;font-weight:700;letter-spacing:-.02em}
+    p{position:absolute;top:66px;width:100%;text-align:center;font-size:14px;opacity:.65}
+    .g{position:absolute;left:60px;right:60px;top:106px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
   </style></head><body>
-    <div class="title"><h1>AI Landing Page<br><em>that converts</em></h1></div>
-    <div class="chips"><span>Next.js</span><span>React</span><span>Tailwind</span><span>Live AI feature</span></div>
-    <div class="widget"><img src="${widget}"></div>
-    <div class="phone"><img src="${phone}"></div>
+    <div class="blob" style="width:420px;height:420px;background:#c8f060;left:-120px;bottom:-160px"></div>
+    <div class="blob" style="width:300px;height:300px;background:#f4b896;right:-80px;top:-120px"></div>
+    <h2>8 pages, one design system</h2><p>Features · Pricing · About · Journal — plus Home, Contact, Article and Style guide</p>
+    <div class="g">${imgs.map((s) => browserFrame(s)).join("")}</div>
+  </body></html>`
+}
+
+function mobileHtml(imgs) {
+  return `<!doctype html><html><head><style>${baseCss}
+    .wrap{display:flex;gap:34px;justify-content:center;align-items:center;height:100%;padding-top:44px}
+    .phone img{width:228px}
+    .phone:nth-child(2){transform:translateY(-24px)}
+    h2{position:absolute;top:30px;width:100%;text-align:center;font-size:24px;font-weight:700;letter-spacing:-.02em}
+    p{position:absolute;top:66px;width:100%;text-align:center;font-size:14px;opacity:.65}
+  </style></head><body>
+    <div class="blob" style="width:460px;height:460px;background:#c8f060;left:-140px;bottom:-200px"></div>
+    <div class="blob" style="width:320px;height:320px;background:#b9dcf2;right:-90px;top:-90px"></div>
+    <h2>Fully responsive, mobile-first</h2><p>Every page adapts from 360px phones to wide desktops</p>
+    <div class="wrap">${imgs.map((src) => `<div class="phone"><img src="${src}"></div>`).join("")}</div>
   </body></html>`
 }
 
@@ -204,7 +208,7 @@ const cursorScript = () => {
       "mousedown",
       (e) => {
         const r = document.createElement("div")
-        r.style.cssText = `position:fixed;left:${e.clientX - 18}px;top:${e.clientY - 18}px;width:36px;height:36px;border-radius:50%;background:rgba(234,88,12,.35);z-index:2147483646;pointer-events:none;transition:transform .45s ease-out,opacity .45s ease-out`
+        r.style.cssText = `position:fixed;left:${e.clientX - 18}px;top:${e.clientY - 18}px;width:36px;height:36px;border-radius:50%;background:rgba(15,74,54,.3);z-index:2147483646;pointer-events:none;transition:transform .45s ease-out,opacity .45s ease-out`
         document.documentElement.appendChild(r)
         requestAnimationFrame(() => ((r.style.transform = "scale(1.8)"), (r.style.opacity = "0")))
         setTimeout(() => r.remove(), 500)
@@ -235,17 +239,15 @@ async function video(browser) {
   }
   const type = async (locator, text) => {
     await click(locator, 150)
-    await page.keyboard.press("Control+a")
-    await page.keyboard.press("Backspace")
     await locator.pressSequentially(text, { delay: 38 })
   }
-  /** Eased scroll so the target ends up `offset` px below the top of the viewport. */
-  const glide = async (selector, offset = 0, duration = 1400) => {
+  /** Eased scroll by a fraction of the page or to a selector. */
+  const glide = async (target, offset = 0, duration = 1400) => {
     await page.evaluate(
       ([sel, off, dur]) =>
         new Promise((done) => {
           const start = window.scrollY
-          const end = document.querySelector(sel).getBoundingClientRect().top + start - off
+          const end = typeof sel === "number" ? sel : document.querySelector(sel).getBoundingClientRect().top + start - off
           const t0 = performance.now()
           const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
           const step = (now) => {
@@ -255,8 +257,14 @@ async function video(browser) {
           }
           requestAnimationFrame(step)
         }),
-      [selector, offset, duration],
+      [target, offset, duration],
     )
+  }
+  const nav = async (name) => {
+    await glide(0, 0, 700)
+    await click(page.locator("header nav a", { hasText: name }).first(), 200)
+    await page.waitForLoadState("networkidle")
+    await sleep(1300)
   }
 
   const cdp = await ctx.newCDPSession(page)
@@ -270,59 +278,64 @@ async function video(browser) {
   await page.waitForLoadState("networkidle")
   await page.mouse.move(W / 2, H / 2)
   await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, maxWidth: W * 1.5, maxHeight: H * 1.5 })
-  await sleep(1800)
+  await sleep(2000)
 
-  // 1. Hero → live demo (auto-generates the first preset)
-  await click(page.locator('a[href="#demo"]', { hasText: "Watch it write" }), 1400)
-  await glide("#demo-widget", 70, 500)
-  await waitForCopy(page)
-  await sleep(1600)
-
-  // 2. Write custom copy
-  await type(page.locator("#ai-product"), "Ember pour-over kettle")
-  await type(page.locator("#ai-details"), "precise temperature control, a gooseneck spout, boils in 3 minutes, a matte steel finish")
-  await type(page.locator("#ai-audience"), "home coffee lovers")
-  await click(page.getByRole("radio", { name: "Luxury" }), 300)
-  await click(page.getByRole("button", { name: /Generate copy/ }), 200)
-  await waitForCopy(page)
-  await sleep(1500)
-
-  // 3. Change tone and regenerate, copy result
-  await click(page.getByRole("radio", { name: "Bold" }), 250)
-  await click(page.getByRole("button", { name: /Generate copy/ }), 200)
-  await waitForCopy(page)
+  // 1. Home tour
+  await glide("main section:nth-of-type(3)", 40, 1800)
+  await sleep(1400)
+  await glide("section.bg-ink", 0, 1500)
   await sleep(1200)
-  await click(page.getByRole("button", { name: "Copy all" }), 1400)
 
-  // 4. Tour the conversion sections
-  await glide("section.bg-ink", 0, 2200)
-  await sleep(1800)
-  await glide("#features", 40, 1800)
-  await sleep(1800)
-  await glide("#features .md\\:col-span-6", 260, 1400)
-  await sleep(1000)
-  await glide("figure", 200, 1400)
-  await sleep(1600)
+  // 2. Grid overlay
+  await glide(0, 0, 1200)
+  await sleep(400)
+  await click(page.getByRole("button", { name: /Grid/ }), 2200)
+  await click(page.getByRole("button", { name: /Grid/ }), 500)
 
-  // 5. Pricing toggle
-  await glide("#pricing", 0, 1500)
-  await sleep(600)
-  await click(page.getByRole("button", { name: "Monthly" }), 1200)
-  await click(page.getByRole("button", { name: "Yearly" }), 1200)
+  // 3. Features
+  await nav("Features")
+  await glide(560, 0, 1400)
+  await sleep(1200)
 
-  // 6. FAQ
-  await glide("#faq", 80, 1300)
-  await click(page.getByRole("button", { name: "Is AI-written copy bad for SEO?" }), 1800)
+  // 4. Pricing toggle
+  await nav("Pricing")
+  await click(page.getByRole("radio", { name: "Monthly" }), 1100)
+  await click(page.getByRole("radio", { name: /Yearly/ }), 1000)
+  await glide("table", 120, 1300)
+  await sleep(900)
+  await glide("details", 200, 1000)
+  await click(page.locator("summary").first(), 1400)
 
-  // 7. Final CTA signup
-  await glide("#get-started", 120, 1300)
-  await sleep(500)
-  await type(page.getByLabel("Email address"), "hello@emberhome.co")
-  await click(page.getByRole("button", { name: /Get 20 free descriptions/ }), 3000)
+  // 5. Journal → article
+  await nav("Journal")
+  await click(page.locator('a[href*="/blog/fair-not-equal/"]').first(), 200)
+  await page.waitForLoadState("networkidle")
+  await sleep(1200)
+  await glide("article h2", 120, 1600)
+  await sleep(900)
+
+  // 6. Contact form validation + submit
+  await nav("Contact")
+  await click(page.getByRole("button", { name: "Send message" }), 1400)
+  await type(page.locator("#cf-name"), "Alex Morgan")
+  await type(page.locator("#cf-email"), "alex@example.com")
+  await type(page.locator("#cf-message"), "Hi! We'd love a demo for our household of four.")
+  await click(page.getByText("Partnerships"), 300)
+  await click(page.getByRole("button", { name: "Send message" }), 2400)
+
+  // 7. Design system
+  await glide(0, 0, 600)
+  await click(page.locator("footer a", { hasText: "Design system" }), 200)
+  await page.waitForLoadState("networkidle")
+  await sleep(1200)
+  await glide("#colour", 30, 1400)
+  await sleep(1400)
+  await glide("#typography", 30, 1300)
+  await sleep(1400)
 
   await cdp.send("Page.stopScreencast")
   await ctx.close()
-  encode(frames, path.join(OUT, "wordloom-demo.mp4"))
+  encode(frames, path.join(OUT, "kinfold-demo.mp4"))
 }
 
 function encode(frames, outFile) {
