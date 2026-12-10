@@ -90,7 +90,7 @@ export function SiteHeader() {
       {/* mobile menu */}
       <div
         className={cn(
-          "bg-background fixed inset-x-0 top-18 bottom-0 z-40 px-5 pt-6 pb-8 transition-all duration-300 md:hidden",
+          "bg-background fixed inset-x-0 top-18 z-40 h-[calc(100dvh-4.5rem)] overflow-y-auto px-5 pt-6 pb-8 transition-all duration-300 md:hidden",
           open ? "visible opacity-100" : "invisible -translate-y-2 opacity-0",
         )}
       >

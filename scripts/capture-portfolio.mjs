@@ -151,8 +151,8 @@ function coverHtml(home, phone) {
     .sw{position:absolute;left:52px;top:268px;display:flex;gap:8px}
     .sw i{width:30px;height:30px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.15)}
     .site{position:absolute;left:52px;top:330px;width:720px}
-    .phone{position:absolute;right:48px;top:150px}
-    .phone img{width:200px}
+    .phone{position:absolute;right:56px;top:300px}
+    .phone img{width:196px}
     .tags{position:absolute;right:48px;top:52px;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
     .tags span{font-size:12.5px;padding:5px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.22)}
   </style></head><body>
@@ -168,7 +168,7 @@ function pagesHtml(imgs) {
   return `<!doctype html><html><head><style>${baseCss}
     h2{position:absolute;top:30px;width:100%;text-align:center;font-size:24px;font-weight:700;letter-spacing:-.02em}
     p{position:absolute;top:66px;width:100%;text-align:center;font-size:14px;opacity:.65}
-    .g{position:absolute;left:60px;right:60px;top:106px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
+    .g{z-index:1;position:absolute;left:60px;right:60px;top:106px;display:grid;grid-template-columns:1fr 1fr;gap:22px}
   </style></head><body>
     <div class="blob" style="width:420px;height:420px;background:#c8f060;left:-120px;bottom:-160px"></div>
     <div class="blob" style="width:300px;height:300px;background:#f4b896;right:-80px;top:-120px"></div>
@@ -179,7 +179,7 @@ function pagesHtml(imgs) {
 
 function mobileHtml(imgs) {
   return `<!doctype html><html><head><style>${baseCss}
-    .wrap{display:flex;gap:34px;justify-content:center;align-items:center;height:100%;padding-top:44px}
+    .wrap{position:relative;z-index:1;display:flex;gap:34px;justify-content:center;align-items:center;height:100%;padding-top:44px}
     .phone img{width:228px}
     .phone:nth-child(2){transform:translateY(-24px)}
     h2{position:absolute;top:30px;width:100%;text-align:center;font-size:24px;font-weight:700;letter-spacing:-.02em}
